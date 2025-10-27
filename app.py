@@ -1,49 +1,36 @@
 import streamlit as st
-from transformers import AutoTokenizer, AutoModelForSeq2SeqLM
 import torch
+from transformers import AutoTokenizer, AutoModelForSeq2SeqLM
 
-# Load model and tokenizer
+MODEL_PATH = "models/t5_summarizer"  # or "your-username/t5-news-summarizer"
+
 @st.cache_resource
-def load_model():
-    model_name = "t5-small"  # Change to your fine-tuned model path if available
-    tokenizer = AutoTokenizer.from_pretrained(model_name)
-    model = AutoModelForSeq2SeqLM.from_pretrained(model_name)
-    return tokenizer, model
+def load_model(path):
+    tokenizer = AutoTokenizer.from_pretrained(path)
+    model = AutoModelForSeq2SeqLM.from_pretrained(path)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model.to(device)
+    model.eval()
+    return tokenizer, model, device
 
-tokenizer, model = load_model()
+tokenizer, model, device = load_model(MODEL_PATH)
 
-# Streamlit app interface
-st.title("Text Summarization using T5 Transformer")
-st.write("This application summarizes long news articles into concise summaries using a pre-trained T5 model.")
+st.set_page_config(page_title="Text Summarization App")
+st.title("Text Summarization App")
+st.write("Summarize long news articles into concise summaries using your fine-tuned T5 model.")
 
-# Input area
-input_text = st.text_area("Enter a news article:", height=250, placeholder="Paste or type an article here...")
+text = st.text_area("Enter article text:")
 
-# Summarization
-if st.button("Summarize"):
-    if input_text.strip() == "":
-        st.warning("Please enter some text to summarize.")
+if st.button("Generate Summary"):
+    if not text.strip():
+        st.warning("Please enter some text.")
     else:
-        st.info("Generating summary... please wait.")
+        inputs = tokenizer("summarize: " + text, return_tensors="pt", truncation=True, padding="max_length", max_length=512).to(device)
         with torch.no_grad():
-            input_ids = tokenizer(
-                "summarize: " + input_text,
-                return_tensors="pt",
-                truncation=True,
-                padding="max_length",
-                max_length=512
-            ).input_ids
+            outputs = model.generate(**inputs, max_length=150, num_beams=4, early_stopping=True)
+        summary = tokenizer.decode(outputs[0], skip_special_tokens=True)
+        st.subheader("Generated Summary")
+        st.text_area("Output:", summary, height=250)
 
-            output_ids = model.generate(
-                input_ids=input_ids,
-                max_length=150,
-                min_length=30,
-                num_beams=4,
-                length_penalty=2.0,
-                early_stopping=True
-            )
-
-            summary = tokenizer.decode(output_ids[0], skip_special_tokens=True)
-
-        st.subheader("Generated Summary:")
-        st.write(summary)
+st.markdown("---")
+st.caption("Fine-tuned T5 model for abstractive text summarization — 24F-7812")
