@@ -1,0 +1,6 @@
+evaluate
+datasets
+rouge_score
+streamlit
+transformers
+torch
